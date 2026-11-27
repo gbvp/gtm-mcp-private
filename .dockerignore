@@ -1,0 +1,7 @@
+.git
+.env
+.env.*
+*.json
+*.zip
+.venv
+__pycache__

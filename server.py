@@ -3,7 +3,7 @@ import json
 import os
 import re
 from dataclasses import dataclass, field
-from typing import Literal
+from typing import Callable, Literal
 
 import httpx
 from mcp.server.fastmcp import FastMCP
@@ -49,7 +49,7 @@ class GTM:
         return response.json()
 
 
-def load() -> GTM:
+def load_containers() -> dict[str, dict[str, str]]:
     containers = json.loads(os.environ["GTM_CLIENT_CONTAINERS"])
     if not isinstance(containers, dict) or not containers:
         raise ValueError("GTM_CLIENT_CONTAINERS must be a nonempty JSON object.")
@@ -59,27 +59,29 @@ def load() -> GTM:
         if any(not isinstance(path, str) or not CONTAINER.fullmatch(path)
                for path in aliases.values()):
             raise ValueError("Container paths must use numeric GTM API IDs.")
-    return GTM(os.environ["GTM_ACCESS_TOKEN"], containers)
+    return containers
 
 
-gtm: GTM
+get_gtm: Callable[[], GTM]
 
 
 @mcp.tool(annotations=READ_ONLY)
 def list_client_containers() -> dict[str, dict[str, str]]:
     """List configured client aliases and their allowed GTM containers."""
-    return gtm.containers
+    return get_gtm().containers
 
 
 @mcp.tool(annotations=READ_ONLY)
 def list_workspaces(client: str, container: str, page_token: str | None = None) -> dict:
     """List GTM workspaces for an allowed container. Follow nextPageToken when present."""
+    gtm = get_gtm()
     return gtm.get(f"{gtm.path(client, container)}/workspaces", page_token)
 
 
 @mcp.tool(annotations=READ_ONLY)
 def get_live_version(client: str, container: str) -> dict:
     """Return the published GTM version, including its tags, triggers and variables."""
+    gtm = get_gtm()
     return gtm.get(f"{gtm.path(client, container)}/versions:live")
 
 
@@ -92,15 +94,18 @@ def list_workspace_items(
     page_token: str | None = None,
 ) -> dict:
     """Inspect draft tags, triggers or variables. Follow nextPageToken when present."""
+    gtm = get_gtm()
     return gtm.get(f"{gtm.path(client, container, workspace)}/{resource}", page_token)
 
 
 @mcp.tool(annotations=READ_ONLY)
 def get_workspace_status(client: str, container: str, workspace: str) -> dict:
     """Return changes and merge conflicts in a GTM workspace."""
+    gtm = get_gtm()
     return gtm.get(f"{gtm.path(client, container, workspace)}/status")
 
 
 if __name__ == "__main__":
-    gtm = load()
+    local_gtm = GTM(os.environ["GTM_ACCESS_TOKEN"], load_containers())
+    get_gtm = lambda: local_gtm
     mcp.run(transport="stdio")
