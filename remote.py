@@ -39,7 +39,8 @@ class AgencyGoogleProvider(GoogleProvider):
             return None
         claims = access.claims or {}
         email = claims.get("email")
-        if claims.get("email_verified") is not True or not isinstance(email, str):
+        verified = claims.get("email_verified")
+        if (verified is not True and verified != "true") or not isinstance(email, str):
             return None
         if email.casefold() != operator:
             return None
